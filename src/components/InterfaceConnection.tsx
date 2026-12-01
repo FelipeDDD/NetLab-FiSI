@@ -52,7 +52,7 @@ export function InterfaceConnection({ iface }: { iface: NetInterface }) {
 
 // Device identity shares the canvas category palette, not terminal preferences.
 export function InterfaceSummary({ iface, vlan, showMode = false, action, medium = iface.medium === 'wireless' ? 'wireless' : 'wired' }: {
-  iface: NetInterface; vlan?: number; showMode?: boolean; action?: ReactNode; medium?: 'wired' | 'wireless' | 'unspecified';
+  iface: NetInterface; vlan?: import('../engine/vlan').PortVlan; showMode?: boolean; action?: ReactNode; medium?: 'wired' | 'wireless' | 'unspecified';
 }) {
   const { t } = useTranslation();
   const connection = interfaceConnection(iface);
@@ -76,7 +76,8 @@ export function InterfaceSummary({ iface, vlan, showMode = false, action, medium
     <span className="interface-summary-state" title={text}
       aria-label={t('navigation.linkAria', { iface: iface.name, status: text })}>{stateLabel}</span>
     <span className="interface-summary-config">
-      <span>{vlan === undefined ? iface.ip ? `${ipToString(iface.ip.addr)}/${iface.ip.prefix}` : t('navigation.linkNoIpv4') : `VLAN ${vlan}`}</span>
+      <span>{typeof vlan === 'object' ? t('navigation.effectiveTrunk', { allowed: vlan.allowedVlans.join(', ') || t('navigation.noVlan'), native: vlan.nativeVlan ?? t('navigation.noVlan') })
+        : vlan !== undefined ? `VLAN ${vlan}` : iface.ip ? `${ipToString(iface.ip.addr)}/${iface.ip.prefix}` : t('navigation.linkNoIpv4')}</span>
       {' \u00b7 '}<span>Admin: {iface.up ? 'UP' : 'DOWN'}</span>
       {showMode && <span> &middot; {{ static: t('navigation.linkStaticMode'), dhcp: 'DHCP', unconfigured: t('navigation.linkUnconfigured') }[iface.ipv4Mode]}</span>}
     </span>

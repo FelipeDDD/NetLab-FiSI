@@ -52,7 +52,7 @@ export function staticBaseReady(net: Network): boolean {
   if (!expected.every(([id, name, address, prefix]) => { const i = device(net, id)?.getInterface(name); return i?.up && i.ip?.addr === ip(address) && i.ip.prefix === prefix && [...net.devices.values()].flatMap(d => d.interfaces).filter(j => j.ip?.addr === i.ip!.addr).length === 1; })) return false;
   const wiring: [string, string, string, string][] = [[I.a, 'eth0', I.sa, 'eth0'], [I.sa, 'eth1', I.r1, 'eth0'], [I.r1, 'eth1', I.r2, 'eth0'], [I.r2, 'eth1', I.r3, 'eth0'], [I.r3, 'eth1', I.sb, 'eth1'], [I.sb, 'eth0', I.b, 'eth0']];
   if (!wiring.every(args => linked(net, ...args))) return false;
-  if ([I.sa, I.sb].some(id => { const sw = net.devices.get(id) as SwitchDevice; return sw.vlanOf('eth0') !== sw.vlanOf('eth1'); })) return false;
+  if ([I.sa, I.sb].some(id => { const sw = net.devices.get(id) as SwitchDevice; return !sw.sameAccessVlan('eth0', 'eth1'); })) return false;
   return [[I.a, '192.168.20.20', '192.168.10.1'], [I.b, '192.168.10.10', '192.168.20.1']].every(([id, target, hop]) => { const r = device(net, id)!.lookupRoute(ip(target)); return r?.via === ip(hop) && r.ifaceName === 'eth0'; });
 }
 /** Inspect every route boundary inside the LAN, not just the two PCs. This
@@ -76,7 +76,7 @@ export function staticRoutingConditions(net: Network) {
   const forward = r1Forward && r2Forward, backward = r3Back && r2Back;
   const ci = device(net, I.c)?.getInterface('eth0'), ri = device(net, I.r2)?.getInterface('eth2'), sw = net.devices.get(I.sc);
   const usable = (addr: number) => networkOf(addr, 24) === ip('192.168.30.0') && addr % 256 > 0 && addr % 256 < 255 && [...net.devices.values()].flatMap(d => d.interfaces).filter(i => i.ip?.addr === addr).length === 1;
-  const lanC = base && net.devices.get(I.c) instanceof Host && sw instanceof SwitchDevice && sw.vlanOf('eth0') === sw.vlanOf('eth1') && linked(net, I.r2, 'eth2', I.sc, 'eth1') && linked(net, I.c, 'eth0', I.sc, 'eth0') && !!ci?.ip && ci.ip.prefix === 24 && usable(ci.ip.addr) && !!ri?.ip && ri.ip.prefix === 24 && usable(ri.ip.addr) && ['192.168.10.10', '192.168.20.20'].every(target => { const route = device(net, I.c)!.lookupRoute(ip(target)); return route?.prefix === 0 && route.ifaceName === 'eth0' && route.via === ri.ip!.addr; });
+  const lanC = base && net.devices.get(I.c) instanceof Host && sw instanceof SwitchDevice && sw.sameAccessVlan('eth0', 'eth1') && linked(net, I.r2, 'eth2', I.sc, 'eth1') && linked(net, I.c, 'eth0', I.sc, 'eth0') && !!ci?.ip && ci.ip.prefix === 24 && usable(ci.ip.addr) && !!ri?.ip && ri.ip.prefix === 24 && usable(ri.ip.addr) && ['192.168.10.10', '192.168.20.20'].every(target => { const route = device(net, I.c)!.lookupRoute(ip(target)); return route?.prefix === 0 && route.ifaceName === 'eth0' && route.via === ri.ip!.addr; });
   const toC = !!lanC && forward && backward && staticHop(net, I.r1, '192.168.30.0', 'eth1', '10.0.12.2') && staticHop(net, I.r3, '192.168.30.0', 'eth0', '10.0.23.1');
   // First absent route on the actual forward chain. Wrong next hops are not
   // reported as an absent route, and never pass the route-configuration tasks.

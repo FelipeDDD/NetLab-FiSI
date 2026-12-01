@@ -52,7 +52,7 @@ export function routerConditions(net: Network, pcC: string) {
   const side = (sw: SwitchDevice, port: typeof aPort) => router.interfaces.filter(i => {
     const l = i.link; if (!i.up || !l?.operational || l.medium === 'wireless' || !port) return false;
     const other = l.a === i ? l.b : l.a;
-    return other.device === sw && sw.vlanOf(other.name) === sw.vlanOf(port.name);
+    return other.device === sw && sw.sameAccessVlan(other.name, port.name);
   });
   const left = side(swA, aPort), right = side(swB, ePort);
   const cables = left.length === 1 && right.length === 1 && !!ePort;
@@ -60,13 +60,13 @@ export function routerConditions(net: Network, pcC: string) {
   const sideIp = (i: typeof router.interfaces[number] | undefined, base: string) => !!i?.ip && i.ip.prefix === 24 && usable(i.ip.addr, base) && unique(i.ip.addr, i);
   const interfaces = cables && router.forwarding && sideIp(left[0], '192.168.10.0') && sideIp(right[0], '192.168.20.0');
   const fi = f.getInterface('eth0'), ei = e.getInterface('eth0'), ai = a.getInterface('eth0');
-  const hostIp = interfaces && !!fPort && !!ePort && swB.vlanOf(fPort.name)===swB.vlanOf(ePort.name) && !!fi?.ip && fi.ip.prefix === 24 && usable(fi.ip.addr, '192.168.20.0') && unique(fi.ip.addr, fi);
+  const hostIp = interfaces && !!fPort && !!ePort && swB.sameAccessVlan(fPort.name, ePort.name) && !!fi?.ip && fi.ip.prefix === 24 && usable(fi.ip.addr, '192.168.20.0') && unique(fi.ip.addr, fi);
   const gateways = hostIp && ai?.ip?.addr === parseIp('192.168.10.10') && ai.ip.prefix === 24 && ei?.ip?.addr === parseIp('192.168.20.10') && ei.ip.prefix === 24 &&
     ai.gateway === left[0].ip!.addr && a.lookupRoute(fi!.ip!.addr)?.via === ai.gateway;
   const route=f.lookupRoute(parseIp('192.168.10.10')!),hop=route?.via!==null&&route?.via!==undefined?f.lookupRoute(route.via):null;
   const defaultRoute=!!gateways&&route?.prefix===0&&route.dest===0&&route.ifaceName==='eth0'&&route.via===right[0].ip!.addr&&hop?.kind==='connected'&&hop.ifaceName==='eth0';
   const bp=portOn(b,swA),bi=b.getInterface('eth0');
-  const bReady=!!bp&&!!aPort&&swA.vlanOf(bp.name)===swA.vlanOf(aPort.name)&&bi?.ip?.addr===parseIp('192.168.10.20')&&bi.ip.prefix===24;
+  const bReady=!!bp&&!!aPort&&swA.sameAccessVlan(bp.name, aPort.name)&&bi?.ip?.addr===parseIp('192.168.10.20')&&bi.ip.prefix===24;
   return { exists, cables, interfaces, hostIp, gateways: !!gateways, defaultRoute, bReady };
 }
 /** Only the exact untouched insertion can be adopted after a crash before its receipt. */

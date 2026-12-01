@@ -534,6 +534,11 @@ try {
     await runBasicEditorReview({ page: pageOne, url: new URL('/__application_boot_test__', url).href, root, report });
     await prepare(pageOne);
   }
+  if (process.env.NETLAB_VLAN_INSPECTOR_REVIEW === '1') {
+    const { reviewSwitchVlans } = await import('./vlan-inspector-review.mjs');
+    await reviewSwitchVlans(pageOne, new URL('/__application_boot_test__', url).href, report);
+    await prepare(pageOne);
+  }
   if (process.env.NETLAB_IPV4_I18N_REVIEW === '1') {
     const { runIpv4I18nReview } = await import('./ipv4-i18n-review.mjs');
     await runIpv4I18nReview({ page: pageOne, url: new URL('/__application_boot_test__', url).href, root, report });

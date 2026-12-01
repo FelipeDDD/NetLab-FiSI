@@ -12,7 +12,8 @@ import { validIpv4, type Ipv4Mode } from './ipv4Config';
 import { cidrToString, ipToString, networkOf, parseCidr, parseIp } from './ip';
 import { firewallFromJSON, firewallToJSON, type FirewallJSON } from './firewall';
 import type { LabDef, LabProgress } from '../labs/types';
-import { validateSave } from './validateSave';
+import { validateSave, validateSavedTrunks } from './validateSave';
+import type { TrunkConfig } from './vlan';
 import { disposeNetwork } from './networkLifecycle';
 
 export interface SavedIface {
@@ -62,6 +63,7 @@ export interface SavedDevice {
   httpServer?: { enabled: boolean; port: number; body: string };
   ripEnabled?: boolean;
   vlans?: Record<string, number>;
+  trunks?: Record<string, TrunkConfig>;
   ssid?: string;
   rangeMeters?: number;
 }
@@ -158,6 +160,10 @@ export function serializeNetwork(
       const vlans: Record<string, number> = {};
       for (const [port, vlan] of d.vlans) if (vlan !== 1) vlans[port] = vlan;
       if (Object.keys(vlans).length) saved.vlans = vlans;
+      for (const port of d.interfaces) {
+        const trunk = d.trunkOf(port.name);
+        if (trunk) (saved.trunks ??= {})[port.name] = { ...trunk, allowedVlans: [...trunk.allowedVlans] };
+      }
       if (d instanceof ApDevice) { saved.ssid = d.ssid; saved.rangeMeters = d.rangeMeters; }
     }
     return saved;
@@ -183,7 +189,7 @@ function savedSwitchPortCount(sd: SavedDevice): number | undefined {
     throw new Error('Invalid switch port layout: ' + sd.id);
   }
   const ports = new Set(Array.from({ length: count }, (_, index) => `eth${index}`));
-  if (Object.keys(sd.vlans ?? {}).some(port => !ports.has(port))) {
+  if ([...Object.keys(sd.vlans ?? {}), ...Object.keys(sd.trunks ?? {})].some(port => !ports.has(port))) {
     throw new Error('Invalid switch port layout: ' + sd.id + ' has VLANs on nonexistent ports');
   }
   return count;
@@ -192,6 +198,7 @@ function savedSwitchPortCount(sd: SavedDevice): number | undefined {
 // Restore one fresh device into an existing network, without replacing survivors.
 export function restoreDevice(net: Network, sd: SavedDevice) {
   if (net.devices.has(sd.id)) throw new Error('device ID already exists');
+  validateSavedTrunks(sd.kind, sd.trunks, sd.vlans);
   const switchPorts = savedSwitchPortCount(sd);
   const d = createDevice(net, sd.kind, { id: sd.id, name: sd.name, os: sd.os, switchPorts });
   d.position = { x: sd.x, y: sd.y };
@@ -272,6 +279,7 @@ export function restoreDevice(net: Network, sd: SavedDevice) {
   }
   if (d instanceof SwitchDevice) {
     if (sd.vlans) for (const [port, vlan] of Object.entries(sd.vlans)) d.vlans.set(port, vlan);
+    for (const [port, trunk] of Object.entries(sd.trunks ?? {})) d.setTrunk(port, trunk);
     if (d instanceof ApDevice) {
       // APs in early saves omitted the then-default SSID. Changing the factory
       // default must not rename those networks (or break their saved clients).

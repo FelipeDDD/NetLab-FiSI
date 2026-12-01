@@ -161,8 +161,8 @@ export class Network {
     if (!a || !b) throw new Error('unknown device');
     if (opts.id && this.links.has(opts.id)) throw new Error('link ID already exists');
     if (aId === bId) throw new Error('cannot connect a device to itself');
-    const ia = opts.aIface ? a.getInterface(opts.aIface) : a.freeInterface();
-    const ib = opts.bIface ? b.getInterface(opts.bIface) : b.freeInterface();
+    const ia = opts.aIface ? a.getInterface(opts.aIface) : a.freeInterface(b);
+    const ib = opts.bIface ? b.getInterface(opts.bIface) : b.freeInterface(a);
     if (!ia) throw new Error(`${a.name}: no free interface`);
     if (!ib) throw new Error(`${b.name}: no free interface`);
     const error = this.ethernetConnectionError(ia, ib);

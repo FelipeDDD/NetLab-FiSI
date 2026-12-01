@@ -183,6 +183,14 @@ describe('Chapter 2 device insertion', () => {
     store.redoTopology(); expect(useStore.getState().captureWorkspaceDocument()).toEqual(after); expect(store.addSubnetTutorialPC('c')).toBe('conflict');
     store.setHostCreationMode('linux');
   });
+  it('only uses a free Access port in the exercise LAN, including when a Trunk has that native VLAN', () => {
+    completed(5);
+    const sw = sim.net.devices.get(FIRST_DEVICES.sw) as SwitchDevice;
+    const store = useStore.getState();
+    expect(store.configureSwitchVlan(sw.id, 'eth3', 1, { allowedVlans: [1, 10], nativeVlan: 1 })).toBe(true);
+    expect(store.addSubnetTutorialPC('c')).toBeNull();
+    expect(sim.net.links.get(SUBNET_LINK_ID)?.b.name).toBe('eth4');
+  });
   it('does not mutate a full or missing switch or replace an existing reserved device', () => {
     completed(3); const store = useStore.getState(); const full = store.captureWorkspaceDocument();
     expect(store.addSubnetTutorialPC('c')).toBe('noPort'); expect(store.captureWorkspaceDocument()).toEqual(full);
@@ -197,6 +205,30 @@ describe('Chapter 2 device insertion', () => {
 
 describe('device clipboard and insertion',()=>{
   const selectAll=()=>useStore.getState().onNodesChange(useStore.getState().nodes.map(n=>({type:'select',id:n.id,selected:true})));
+  it('keeps trunk policy through clipboard, Undo/Redo and Workspace reactivation', () => {
+    const store = useStore.getState();
+    store.addDeviceAt('switch', { x: 0, y: 0 });
+    const original = [...sim.net.devices.values()][0] as SwitchDevice;
+    const trunk = { allowedVlans: [10, 20], nativeVlan: 20 };
+    original.setTrunk('eth7', trunk);
+    expect(store.setPortVlan(original.id, 'eth7', '10')).toBeTruthy();
+    selectAll();
+    expect(store.copySelectedDevices()).toBe(true);
+    expect(store.pasteDevices({ x: 600, y: 0 })).toBe(true);
+    const clone = useStore.getState().nodes.find(n => n.selected)!.id;
+    const check = () => {
+      for (const id of [original.id, clone]) expect((sim.net.devices.get(id) as SwitchDevice).trunkOf('eth7')).toEqual(trunk);
+    };
+    check();
+    store.undoTopology();
+    expect(sim.net.devices.has(clone)).toBe(false);
+    store.redoTopology();
+    check();
+    const document = store.captureWorkspaceDocument();
+    store.activateWorkspaceDocument(prepareTopologyDocument(document.topology), { sessionId: 'vlan-test', draftId: 'switches' });
+    check();
+    expect(store.captureWorkspaceDocument()).toEqual(document);
+  });
   it('pastes four PCs with exact spacing, repeatable fresh identities, selection and one undo entry per paste',()=>{
     const store=useStore.getState();
     for(const pos of [{x:100,y:100},{x:350,y:120},{x:120,y:350},{x:370,y:370}])store.addDeviceAt('host',pos);

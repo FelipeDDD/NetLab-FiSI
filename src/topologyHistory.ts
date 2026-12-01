@@ -1,4 +1,5 @@
 import type { SavedDevice, SavedLink } from './engine/serialize';
+import type { PortVlan } from './engine/vlan';
 import type { DhcpServerConfig, HttpServerConfig } from './engine/ipdevice';
 
 export const TOPOLOGY_HISTORY_LIMIT = 50;
@@ -30,6 +31,7 @@ export type InspectorOperation =
   | { type: 'set-services'; label: string; deviceId: string; proto: 'tcp' | 'udp'; before: number[]; after: number[] }
   | { type: 'set-ssid'; label: string; deviceId: string; before: string; after: string }
   | { type: 'set-port-vlan'; label: string; deviceId: string; port: string; before: number; after: number }
+  | { type: 'set-port-vlan-config'; label: string; deviceId: string; port: string; before: PortVlan; after: PortVlan }
   | { type: 'create-dhcp-server'; label: string; deviceId: string; after: DhcpSettings }
   | { type: 'create-dns-server'; label: string; deviceId: string; after: { enabled: boolean; records: DnsRecords } }
   | { type: 'create-http-server'; label: string; deviceId: string; after: HttpServerConfig }

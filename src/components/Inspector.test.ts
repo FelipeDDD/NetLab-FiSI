@@ -343,8 +343,9 @@ it('keeps four switch pages mounted with only supported port controls and one VL
     expect(html.match(new RegExp(`aria-label="Access-VLAN für ${port.name}"`, 'g'))).toHaveLength(1);
     expect(html).toContain(`aria-label="Admin ${port.name}"`);
   }
-  expect(html).toContain('Keine MAC-Adressen gelernt'); expect(html).toContain('Access-VLAN erklären');
-  expect(html).not.toContain('IP-Adresse'); expect(html).not.toContain('DHCP'); expect(html).not.toContain('Trunk');
+  expect(html).toContain('Keine MAC-Adressen gelernt'); expect(html).toContain('VLAN-Portmodi erklären');
+  expect(html).not.toContain('IP-Adresse'); expect(html).not.toContain('DHCP');
+  expect(html.match(/<option value="trunk">Trunk<\/option>/g)).toHaveLength(device.interfaces.length);
   expect(html).toContain('Gerät löschen'); expect(html).not.toContain('Open terminal');
 });
 

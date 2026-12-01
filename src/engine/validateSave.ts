@@ -2,6 +2,7 @@ import { validRemotePool, unicastAddress } from './dhcpRelay';
 import type { RemotePoolSettings } from './dhcpRelay';
 import { parseCidr, parseIp } from './ip';
 import type { SaveFile } from './serialize';
+import { validTrunk, validVid } from './vlan';
 
 const kinds = new Set(['host', 'notebook', 'smartphone', 'switch', 'router', 'firewall', 'server', 'ap', 'modem']);
 const object = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value);
@@ -9,7 +10,15 @@ const text = (value: unknown): value is string => typeof value === 'string' && v
 const finite = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
 const address = (value: unknown) => typeof value === 'string' && parseIp(value) !== null;
 const port = (value: unknown) => typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= 65535;
-const vlan = (value: unknown) => typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= 4094;
+
+/** Also used when history restores a single device without a full SaveFile. */
+export function validateSavedTrunks(kind: unknown, trunks: unknown, accessVlans: unknown): void {
+  if (trunks === undefined) return;
+  if (kind !== 'switch' || !object(trunks) || Object.entries(trunks).some(([port, trunk]) =>
+    !validTrunk(trunk) || (object(accessVlans) && Object.hasOwn(accessVlans, port)))) {
+    throw new Error('Invalid VLAN trunk configuration');
+  }
+}
 
 function validateDeviceOptions(d: Record<string, unknown>): void {
   const fail = (field: string): never => { throw new Error('Invalid ' + field + ': ' + d.id); };
@@ -24,7 +33,8 @@ function validateDeviceOptions(d: Record<string, unknown>): void {
   if (d.dhcpServerEnabled !== undefined && typeof d.dhcpServerEnabled !== 'boolean') fail('global DHCP server state');
   if (d.ssid !== undefined && typeof d.ssid !== 'string') fail('SSID');
   if (d.rangeMeters !== undefined && !finite(d.rangeMeters)) fail('Wi-Fi range');
-  if (d.vlans !== undefined && (!object(d.vlans) || !Object.values(d.vlans).every(vlan))) fail('VLAN configuration');
+  if (d.vlans !== undefined && (!object(d.vlans) || !Object.values(d.vlans).every(validVid))) fail('VLAN configuration');
+  validateSavedTrunks(d.kind, d.trunks, d.vlans);
   if (d.services !== undefined) {
     const services = d.services;
     if (!object(services)) return fail('service ports');
@@ -125,7 +135,7 @@ export function validateSave(data: unknown): asserts data is SaveFile {
     linkIds.add(l.id);
     if (l.medium !== undefined && l.medium !== 'wireless') throw new Error('Invalid link medium: ' + l.id);
     if (l.latency !== undefined && (!finite(l.latency) || l.latency < 0)) throw new Error('Invalid link latency: ' + l.id);
-    if ((l.ssid !== undefined && typeof l.ssid !== 'string') || (l.apMac !== undefined && (typeof l.apMac !== 'string' || !/^([\da-f]{2}:){5}[\da-f]{2}$/i.test(l.apMac))) || (l.apUp !== undefined && typeof l.apUp !== 'boolean') || (l.apVlan !== undefined && !vlan(l.apVlan))) throw new Error('Invalid wireless link configuration: ' + l.id);
+    if ((l.ssid !== undefined && typeof l.ssid !== 'string') || (l.apMac !== undefined && (typeof l.apMac !== 'string' || !/^([\da-f]{2}:){5}[\da-f]{2}$/i.test(l.apMac))) || (l.apUp !== undefined && typeof l.apUp !== 'boolean') || (l.apVlan !== undefined && !validVid(l.apVlan))) throw new Error('Invalid wireless link configuration: ' + l.id);
     for (const end of ['a', 'b']) {
       const endpoint = l[end];
       if (!Array.isArray(endpoint) || endpoint.length !== 2 || !text(endpoint[0]) || !text(endpoint[1]) || !ids.has(endpoint[0])) throw new Error('Invalid link endpoint: ' + l.id + ':' + end);

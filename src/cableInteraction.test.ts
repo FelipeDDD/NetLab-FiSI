@@ -3,6 +3,21 @@ import { cableEndAt, firstReconnectInterface, reconnectTargetError } from './cab
 import { cableGeometry } from './cableGeometry';
 import { Network } from './engine/network';
 import { createDevice } from './engine/factory';
+import { SwitchDevice } from './engine/switch';
+
+it('reserves configured trunks for switches during automatic connection and cable repositioning', () => {
+  const net = new Network(), sw = createDevice(net, 'switch', { switchPorts: 2 }) as SwitchDevice;
+  const pc = createDevice(net, 'host'), peer = createDevice(net, 'switch');
+  sw.setTrunk('eth0', { allowedVlans: [10] });
+  const hostLink = net.connect(pc.id, peer.id);
+  expect(firstReconnectInterface(net, { id: hostLink.id, end: 'b' }, sw.id)?.name).toBe('eth1');
+  net.disconnect(hostLink.id);
+  expect(net.connect(pc.id, sw.id).b.name).toBe('eth1');
+  expect(() => net.connect(createDevice(net, 'host').id, sw.id)).toThrow('no free interface');
+  const uplink = net.connect(sw.id, peer.id);
+  expect(uplink.a.name).toBe('eth0');
+  expect((peer as SwitchDevice).portVlan(uplink.b.name)).toBe(1);
+});
 
 it.each(['straight', 'hybrid'] as const)('detects both halves along %s paths, including vertical, reversed and frontal curved paths', style => {
   const paths = [

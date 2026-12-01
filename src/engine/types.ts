@@ -1,4 +1,5 @@
 import type { U32 } from './ip';
+import type { VlanTag } from './vlan';
 
 export interface ArpPayload {
   kind: 'arp';
@@ -137,5 +138,6 @@ export type FramePayload = ArpPayload | Ipv4Packet;
 export interface EthernetFrame {
   srcMac: string;
   dstMac: string;
+  readonly vlanTag?: VlanTag;
   payload: FramePayload;
 }

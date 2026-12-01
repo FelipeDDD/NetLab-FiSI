@@ -1,4 +1,5 @@
 import { ModemInspector } from './ModemInspector';
+import { SwitchVlanEditor } from './SwitchVlanEditor';
 import { consumeServerServices, observeServerServices } from '../serverPresets';
 import { useTranslation } from '../i18n';
 import { DhcpPoolsPanel } from './DhcpPoolsPanel';
@@ -539,7 +540,7 @@ function ServerInspector({ device, hidden }: { device: ServerDevice; hidden: boo
 
 function SwitchPortSummary({ device, iface, onEdit }: { device: SwitchDevice; iface: NetInterface; onEdit: (port: string) => void }) {
   const { t } = useTranslation();
-  return <InterfaceSummary iface={iface} vlan={device.vlanOf(iface.name)} action={
+  return <InterfaceSummary iface={iface} vlan={device.portVlan(iface.name)} action={
     <button type="button" className="mini-btn" aria-label={t('navigation.basicEditInterface', { iface: iface.name })} onClick={() => onEdit(iface.name)}>{t('navigation.basicEdit')}</button>
   } />;
 }
@@ -551,7 +552,10 @@ export function SwitchOverview({ device, onPort, onMac }: { device: SwitchDevice
   const unplugged = ordered.filter(iface => !interfaceConnection(iface).link);
   const clients = connected.filter(iface => isClientKind(interfaceConnection(iface).link!.other(iface).device.kind));
   const infrastructure = connected.filter(iface => !isClientKind(interfaceConnection(iface).link!.other(iface).device.kind));
-  const vlans = [...new Set(device.interfaces.map(iface => device.vlanOf(iface.name)))].sort((a, b) => a - b);
+  const vlans = [...new Set(device.interfaces.flatMap(iface => {
+    const policy = device.portVlan(iface.name);
+    return typeof policy === 'number' ? [policy] : [...policy.allowedVlans];
+  }))].sort((a, b) => a - b);
   return <section>
     <label className="host-field-label">{t('navigation.basicName')}<DeviceName deviceId={device.id} name={device.name} /></label>
     <dl className="switch-overview-stats">
@@ -584,7 +588,7 @@ function SwitchInspector({ device, hidden }: { device: SwitchDevice; hidden: boo
     const element = target.tab === 'ports' ? ports.current.get(target.port) : vlans.current.get(target.port);
     if (element) {
       if (element instanceof HTMLDetailsElement) element.open = true;
-      element.querySelector<HTMLElement>(target.tab === 'ports' ? 'button' : 'input')?.focus({ preventScroll: true });
+      element.querySelector<HTMLElement>(target.tab === 'ports' ? 'button' : 'select')?.focus({ preventScroll: true });
       element.scrollIntoView({ block: 'nearest' });
     }
     setTarget(null);
@@ -598,7 +602,7 @@ function SwitchInspector({ device, hidden }: { device: SwitchDevice; hidden: boo
         <SwitchCapacity device={device} />
         {device.interfaces.map(iface => <details key={iface.name} className="switch-port-details"
           ref={element => { if (element) ports.current.set(iface.name, element); else ports.current.delete(iface.name); }}>
-          <summary><InterfaceSummary iface={iface} vlan={device.vlanOf(iface.name)} /></summary>
+          <summary><InterfaceSummary iface={iface} vlan={device.portVlan(iface.name)} /></summary>
           <div className="iface-row"><button type="button" className={`iface-state ${iface.up ? 'up' : 'down'}`}
             aria-label={`Admin ${iface.name}`} aria-pressed={iface.up} onClick={() => useStore.getState().toggleIface(device.id, iface.name)}>{iface.up ? 'UP' : 'DOWN'}</button>
             <div className="iface-name">{t('navigation.tableMacAddress')}<code>{iface.mac}</code></div>
@@ -606,18 +610,13 @@ function SwitchInspector({ device, hidden }: { device: SwitchDevice; hidden: boo
           <button type="button" className="mini-btn" onClick={() => edit('vlan', iface.name)}>{t('navigation.vlanEdit')}</button>
         </details>)}
       </section> },
-      { id: 'vlan', label: 'VLAN', content: <section><h3>Access-VLANs<InfoTooltip label={t('navigation.vlanExplain')}>
-        <dl><dt>Access-VLAN</dt><dd>{t('navigation.vlanHint')}</dd>
-          <dt>VLAN-ID</dt><dd>{t('navigation.vlanIdHint')}</dd>
-          <dt>Untagged</dt><dd>{t('navigation.vlanUntaggedHint')}</dd></dl>
+      { id: 'vlan', label: 'VLAN', content: <section><h3>{t('navigation.portVlans')}<InfoTooltip label={t('navigation.vlanExplain')}>
+        {t('navigation.vlanModeHint')} {t('navigation.vlanIdHint')}
       </InfoTooltip></h3>
         {device.interfaces.map(iface => <div key={iface.name} className="switch-vlan-row"
           ref={element => { if (element) vlans.current.set(iface.name, element); else vlans.current.delete(iface.name); }}>
-          <InterfaceSummary iface={iface} vlan={device.vlanOf(iface.name)} />
-            <InspectorSettingInput identity={`${device.id}:${iface.name}:vlan`} label={t('navigation.vlanField', { iface: iface.name })}
-            value={String(device.vlanOf(iface.name))} width={68}
-            readCurrent={() => { const current = sim.net.devices.get(device.id); return current instanceof SwitchDevice && current.getInterface(iface.name) ? String(current.vlanOf(iface.name)) : undefined; }}
-            onCommit={text => useStore.getState().setPortVlan(device.id, iface.name, text)} />
+          <InterfaceSummary iface={iface} vlan={device.portVlan(iface.name)} />
+          <SwitchVlanEditor key={JSON.stringify(device.portVlan(iface.name))} policy={device.portVlan(iface.name)} port={iface.name} deviceId={device.id} />
         </div>)}
       </section> },
       { id: 'mac', label: t('navigation.basicMacTab'), content: <section><h3>{t('navigation.tableMac')}</h3><MacTable device={device} /></section> },
@@ -805,7 +804,6 @@ export function Inspector({ hidden = false }: { hidden?: boolean }) {
   if (device instanceof SwitchDevice && device.kind === 'switch') return <SwitchInspector key={device.id} device={device} hidden={hidden} />;
 
   const ipd = device instanceof IpDevice ? device : null;
-  const swd = device instanceof SwitchDevice ? device : null;
 
   return (
     <aside className="inspector" hidden={hidden}>
@@ -912,31 +910,6 @@ export function Inspector({ hidden = false }: { hidden?: boolean }) {
         </section>
       )}
 
-      {swd && (
-        <section>
-          <h3>{t('navigation.portVlans')}</h3>
-          {swd.interfaces
-            .filter((i) => i.link)
-            .map((i) => (
-              <div className="service-row" key={device.id + ':' + i.name}>
-                <span className="service-proto">{i.name}</span>
-                <span className="hint" style={{ width: 90 }}>
-                  → {sim.net.links.get(i.link!.id) ? i.link!.other(i).device.name : '?'}
-                </span>
-                <InspectorSettingInput
-                  identity={`${device.id}:${i.name}:vlan`} label={t('navigation.vlanField', { iface: i.name })}
-                  value={String(swd.vlanOf(i.name))}
-                  readCurrent={() => { const d = sim.net.devices.get(device.id); return d instanceof SwitchDevice && d.getInterface(i.name) ? String(d.vlanOf(i.name)) : undefined; }}
-                  onCommit={(t) => useStore.getState().setPortVlan(device.id, i.name, t)}
-                  width={64}
-                />
-              </div>
-            ))}
-          {swd.interfaces.every((i) => !i.link) && <span className="hint">{t('navigation.noConnectedPorts')}</span>}
-          <h3 style={{ marginTop: 10 }}>{t('navigation.tableMac')}</h3>
-          <MacTable device={swd} />
-        </section>
-      )}
 
       {ipd && (
         <section className="inspector-arp-note">

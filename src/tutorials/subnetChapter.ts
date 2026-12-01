@@ -28,8 +28,9 @@ export function subnetPeers(net: Network, pcC: string) {
     const other = link.a === iface ? link.b : link.a;
     return other.device === sw ? other : null;
   });
-  if (ports.some(p => !p) || ports.some(p => sw.vlanOf(p!.name) !== sw.vlanOf(ports[0]!.name))) return null;
-  return { sw, vlan: sw.vlanOf(ports[0]!.name) };
+  const vlan = ports[0] && sw.vlanOf(ports[0].name);
+  if (vlan == null || ports.some(port => !port || sw.vlanOf(port.name) !== vlan)) return null;
+  return { sw, vlan };
 }
 export function subnetPreparationError(net: Network, pcC: string): SubnetWarning | null {
   if (!net.devices.has(FIRST_DEVICES.sw)) return 'missing';

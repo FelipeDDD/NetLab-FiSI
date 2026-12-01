@@ -38,6 +38,7 @@ export function historyOperationLabel(operation: TopologyOperation | { label: st
     case 'reconnect-link': return t('navigation.historyReconnect');
     case 'set-ssid': return t('navigation.historySsid');
     case 'set-port-vlan': return t('navigation.historyVlan', { port: operation.port });
+    case 'set-port-vlan-config': return t('navigation.historyPortVlan', { port: operation.port });
     case 'create-dhcp-server': return t('navigation.historyCreateDhcp');
     case 'create-dns-server': return t('navigation.historyCreateDns');
     case 'create-http-server': return t('navigation.historyCreateHttp');

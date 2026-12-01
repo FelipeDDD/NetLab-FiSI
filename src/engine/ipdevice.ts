@@ -701,6 +701,7 @@ export abstract class IpDevice extends Device {
   // ---------- receive path ----------
 
   receiveFrame(iface: NetInterface, frame: EthernetFrame): void {
+    if (frame.vlanTag !== undefined) return; // No VLAN subinterfaces on IP endpoints.
     if (frame.payload.kind === 'arp') {
       this.handleArp(iface, frame.payload);
       return;

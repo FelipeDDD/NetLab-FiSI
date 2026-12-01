@@ -4,6 +4,7 @@ import type { EthernetFrame } from './types';
 import { BROADCAST_MAC } from './ip';
 import type { ScheduledEvent } from './scheduler';
 import { WIFI_RANGE } from './wirelessRange';
+import { validTrunk, validVid, samePortVlan, type PortVlan, type TrunkConfig } from './vlan';
 
 export const MAC_AGE_MS = 300_000;
 
@@ -17,9 +18,7 @@ interface ModemPortTraffic {
   unavailable: number;
 }
 
-// L2 learning switch with access-port VLANs: every port belongs to exactly
-// one VLAN (default 1) and frames never cross VLAN boundaries — two hosts in
-// the same subnet but different VLANs cannot even ARP for each other.
+// Port policy belongs to the bridge. Only the Ethernet header travels on the wire.
 export class SwitchDevice extends Device {
   modemColor: ModemColor = 'white';
   readonly kind: 'switch' | 'ap' | 'modem';
@@ -54,6 +53,7 @@ export class SwitchDevice extends Device {
     });
   }
   vlans = new Map<string, number>();
+  private readonly trunks = new Map<string, TrunkConfig>();
 
   constructor(network: Network, id: string, name: string, kind: 'switch' | 'ap' | 'modem' = 'switch', ports: number = CUSTOM_SWITCH_PORTS.default) {
     super(network, id, name);
@@ -72,8 +72,56 @@ export class SwitchDevice extends Device {
     return this.bridgeTraffic.get(iface);
   }
 
-  vlanOf(portName: string): number {
-    return this.kind === 'modem' ? 1 : this.vlans.get(portName) ?? 1;
+  portVlan(portName: string): PortVlan {
+    return this.kind === 'modem' ? 1 : this.trunks.get(portName) ?? this.vlans.get(portName) ?? 1;
+  }
+
+  vlanOf(portName: string): number | undefined {
+    const config = this.portVlan(portName);
+    return typeof config === 'number' ? config : undefined;
+  }
+
+  sameAccessVlan(first: string, second: string): boolean {
+    const vlan = this.vlanOf(first);
+    return vlan !== undefined && vlan === this.vlanOf(second);
+  }
+
+  override freeInterface(peer?: Device): NetInterface | null {
+    if (this.kind !== 'switch' || !peer || peer.kind === 'modem') return super.freeInterface();
+    const free = this.interfaces.filter(port => port.medium === 'ethernet' && !port.link);
+    if (peer.kind === 'switch') return free.find(port => this.trunks.has(port.name)) ?? free[0] ?? null;
+    return free.find(port => !this.trunks.has(port.name)) ?? null;
+  }
+
+  setPortVlanConfig(portName: string, config: PortVlan): void {
+    if (typeof config === 'number') this.setAccessVlan(portName, config);
+    else this.setTrunk(portName, config);
+  }
+
+  trunkOf(portName: string): TrunkConfig | undefined {
+    return this.trunks.get(portName);
+  }
+
+  setTrunk(portName: string, config: TrunkConfig): void {
+    const port = this.getInterface(portName);
+    if (this.kind !== 'switch' || !port || port.medium !== 'ethernet' || !validTrunk(config)) {
+      throw new Error('Invalid VLAN trunk: ' + portName);
+    }
+    const allowedVlans = Object.freeze([...config.allowedVlans].sort((a, b) => a - b));
+    const next = Object.freeze({ allowedVlans, ...(config.nativeVlan === undefined ? {} : { nativeVlan: config.nativeVlan }) });
+    if (samePortVlan(this.portVlan(portName), next)) return;
+    this.vlans.delete(portName);
+    this.trunks.set(portName, next);
+    this.invalidateInterface(port);
+  }
+
+  setAccessVlan(portName: string, vid: number): void {
+    const port = this.getInterface(portName);
+    if (!port || !validVid(vid)) throw new Error('Invalid access VLAN: ' + portName);
+    if (!this.trunks.has(portName) && this.vlanOf(portName) === vid) return;
+    this.trunks.delete(portName);
+    if (vid === 1) this.vlans.delete(portName); else this.vlans.set(portName, vid);
+    this.invalidateInterface(port);
   }
 
   // Capacity policy is separate from forwarding; APs remain fixed-capacity.
@@ -83,7 +131,7 @@ export class SwitchDevice extends Device {
     if (this.interfaces.length <= CUSTOM_SWITCH_PORTS.min) return 'Mindestens ein Port muss bleiben.';
     const port = this.interfaces[this.interfaces.length - 1];
     if (port.link || [...this.network.links.values()].some(l => l.a === port || l.b === port)) return `${port.name}: Kabel zuerst entfernen.`;
-    if (this.vlanOf(port.name) !== 1) return `${port.name}: VLAN zuerst auf 1 setzen.`;
+    if (this.trunks.has(port.name) || this.vlanOf(port.name) !== 1) return `${port.name}: VLAN zuerst auf 1 setzen.`;
     if (!port.up) return `${port.name}: Admin zuerst auf UP setzen.`;
     if (port.ip || port.ipv4Mode !== 'unconfigured' || port.gateway !== null || port.dns !== null || port.dhcpLease || port.cancelDhcp) return `${port.name}: IP-Konfiguration oder DHCP-Zustand vorhanden.`;
     return null;
@@ -123,26 +171,37 @@ export class SwitchDevice extends Device {
       else incoming.unavailable++;
       return;
     }
+    const vlan = this.ingressVlan(iface, frame);
+    if (vlan === undefined) return;
     this.ageMacs();
-    const vlan = this.vlanOf(iface.name);
     this.macTable.set(`${vlan}|${frame.srcMac}`, iface);
     this.learnedAt.set(`${vlan}|${frame.srcMac}`, this.network.now);
     this.scheduleAging();
-    if (frame.dstMac === BROADCAST_MAC) {
-      this.flood(vlan, iface, frame);
-      return;
-    }
-    const out = this.macTable.get(`${vlan}|${frame.dstMac}`);
-    if (out && this.vlanOf(out.name) === vlan) {
-      if (out !== iface) out.send(frame);
+    const out = frame.dstMac === BROADCAST_MAC ? undefined : this.macTable.get(`${vlan}|${frame.dstMac}`);
+    if (out) {
+      if (out !== iface) this.sendOnVlan(out, vlan, frame);
     } else {
-      this.flood(vlan, iface, frame);
+      for (const port of this.interfaces) {
+        if (port !== iface && port.link) this.sendOnVlan(port, vlan, frame);
+      }
     }
   }
 
-  private flood(vlan: number, except: NetInterface, frame: EthernetFrame): void {
-    for (const p of this.interfaces) {
-      if (p !== except && p.link && this.vlanOf(p.name) === vlan) p.send(frame);
+  private ingressVlan(port: NetInterface, frame: EthernetFrame): number | undefined {
+    const trunk = this.trunks.get(port.name);
+    if (frame.vlanTag === undefined) return trunk ? trunk.nativeVlan : this.vlanOf(port.name);
+    const vid = frame.vlanTag.vid;
+    return trunk?.allowedVlans.includes(vid) ? vid : undefined;
+  }
+
+  private sendOnVlan(port: NetInterface, vlan: number, frame: EthernetFrame): void {
+    const trunk = this.trunks.get(port.name);
+    if (trunk ? !trunk.allowedVlans.includes(vlan) : this.vlanOf(port.name) !== vlan) return;
+    if (trunk && trunk.nativeVlan !== vlan) {
+      port.send(frame.vlanTag?.vid === vlan ? frame : { ...frame, vlanTag: { vid: vlan } });
+    } else {
+      const { srcMac, dstMac, payload } = frame;
+      port.send(frame.vlanTag === undefined ? frame : { srcMac, dstMac, payload });
     }
   }
 }

@@ -15,7 +15,9 @@ Atualize a `main` a partir de `origin/main` se o checkout permitir avanço diret
 1. Revisar o tutorial NAT/PAT em DE, EN e PT-BR. O painel, as dicas, as mensagens e a ilustração da regra já acompanham o idioma ativo. Na etapa 3, conferir com um aluno o HTTP de PC2 e a comparação das portas externas em **Firewall → Conntrack**. [Guia do tutorial](progressive-nat-pat.md)
 2. Publicar a versão atualizada na Vercel após revisar a tradução. O formulário Tally já foi publicado e testado em desenvolvimento, e o ID já está configurado na Vercel. [Configuração do Tally](feedback-tally.md)
 
-Para depois, revisar manualmente o diagnóstico com ICMP sem rota, NAT/PAT e terminal aberto. VLAN Trunk 802.1Q segue como candidata a uma próxima implementação.
+Para depois, revisar manualmente o diagnóstico com ICMP sem rota, NAT/PAT e terminal aberto.
+
+**VLAN Trunk · fases 1 e 2A consolidadas.** A aba VLAN do Inspector do Switch configura cada porta em Access ou Trunk. Aplicar confirma a lista e a VLAN nativa juntas, com Undo/Redo. O campo opcional `trunks` preserva o formato v1. A [regressão da engine](../src/engine/vlanTrunk.test.ts) cobre as tags por enlace. O [roteiro Chromium](../scripts/vlan-inspector-review.mjs) cobre configuração pelo Inspector, tráfego, idiomas e F5. Execute `scripts/test-project-repository.mjs` com `NETLAB_VLAN_INSPECTOR_REVIEW=1`.
 
 ## Validação
 

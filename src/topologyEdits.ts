@@ -3,6 +3,7 @@ import { isClientKind } from './engine/device';
 import type { Device, Link } from './engine/device';
 import { sameIpv4, validIpv4 } from './engine/ipv4Config';
 import { Network } from './engine/network';
+import { samePortVlan } from './engine/vlan';
 import { Host, IpDevice } from './engine/ipdevice';
 import { ApDevice, SwitchDevice } from './engine/switch';
 import { restoreDevice, serializeNetwork } from './engine/serialize';
@@ -19,12 +20,7 @@ const dhcpSignature = (value: unknown) => JSON.stringify(value, (_, item) => ite
   ? Object.fromEntries(Object.entries(item).sort(([a], [b]) => a.localeCompare(b))) : item);
 
 export function applyAccessVlan(device: SwitchDevice, port: string, vlan: number): void {
-  if (device.vlanOf(port) === vlan) return;
-  if (vlan === 1) device.vlans.delete(port); else device.vlans.set(port, vlan);
-  // Entries learned on the moved port no longer describe its broadcast domain.
-  // Keep unrelated learning; never restore historical MAC-table snapshots.
-  const iface = device.getInterface(port);
-  if (iface) device.invalidateInterface(iface);
+  device.setAccessVlan(port, vlan);
 }
 
 export function applyInspectorEdit(net: Network, operation: InspectorOperation, direction: 'undo' | 'redo'): boolean {
@@ -87,8 +83,12 @@ export function applyInspectorEdit(net: Network, operation: InspectorOperation, 
   } else if (operation.type === 'set-ssid') {
     if (!(device instanceof ApDevice) || device.ssid !== operation[from]) return false;
     device.ssid = operation[to];
+  } else if (operation.type === 'set-port-vlan-config') {
+    if (!(device instanceof SwitchDevice) || device.kind !== 'switch' || !device.getInterface(operation.port) ||
+        !samePortVlan(device.portVlan(operation.port), operation[from])) return false;
+    device.setPortVlanConfig(operation.port, operation[to]);
   } else if (operation.type === 'set-port-vlan') {
-    if (!(device instanceof SwitchDevice) || !device.getInterface(operation.port) || device.vlanOf(operation.port) !== operation[from]) return false;
+    if (!(device instanceof SwitchDevice) || !device.getInterface(operation.port) || device.trunkOf(operation.port) || device.vlanOf(operation.port) !== operation[from]) return false;
     applyAccessVlan(device, operation.port, operation[to]);
   } else if (operation.type === 'create-dhcp-server') {
     if (!(device instanceof IpDevice)) return false;

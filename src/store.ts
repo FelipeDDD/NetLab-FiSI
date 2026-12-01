@@ -1,6 +1,7 @@
 import { unicastAddress, validRemotePool, remotePoolsConflict, type RemotePoolSettings, type RelaySettings } from './engine/dhcpRelay';
 import { applyServerPreset, isServerPreset, requestServerServices, type ServerPreset } from './serverPresets';
 import { translate, useLanguage } from './i18n';
+import { samePortVlan, validTrunk, validVid, type PortVlan } from './engine/vlan';
 import { planStaticRouteEdit, type RouteEditError, type RouteEditInput } from './staticRouteEdit';
 import { parseDnsRecords } from './dnsRecords';
 import { editorMessage, type EditorMessage } from './editorMessages';
@@ -288,6 +289,7 @@ interface NetsimState {
   toggleRip(deviceId: string): void;
   setForwarding(deviceId: string, enabled: boolean): void;
   setPortVlan(deviceId: string, port: string, text: string): string | null;
+  configureSwitchVlan(deviceId: string, port: string, expected: PortVlan, next: PortVlan): boolean;
   resizeSwitch(deviceId: string, delta: 1 | -1): string | null;
   setWifiRange(deviceId: string, meters: number, editGroup?: object): void;
   setSsid(deviceId: string, text: string): string | null;
@@ -1763,15 +1765,32 @@ export const useStore = create<NetsimState>()((set, get) => {
       return null;
     },
 
+    configureSwitchVlan(deviceId, port, expected, next) {
+      const device = sim.net.devices.get(deviceId);
+      if (!(device instanceof SwitchDevice) || device.kind !== 'switch' || device.disposed || !device.getInterface(port)) return false;
+      const before = device.portVlan(port);
+      if (!samePortVlan(before, expected)) return false;
+      if (typeof next === 'number' ? !validVid(next) : !validTrunk(next) || !next.allowedVlans.length) return false;
+      const after = typeof next === 'number' ? next : { ...next, allowedVlans: [...next.allowedVlans].sort((a, b) => a - b) };
+      if (samePortVlan(before, after)) return true;
+      prepareEdit();
+      device.setPortVlanConfig(port, after);
+      get().refresh();
+      commitEdit({ type: 'set-port-vlan-config', label: 'Configure port VLAN', deviceId, port, before, after });
+      saveSoon();
+      return true;
+    },
+
     setPortVlan(deviceId, port, text) {
       const d = sim.net.devices.get(deviceId);
       if (!(d instanceof SwitchDevice) || d.disposed) return 'not a switch';
       if (!d.getInterface(port)) return 'no such interface';
+      const before = d.vlanOf(port);
+      if (before === undefined) return 'Port is configured as a VLAN trunk';
       const vlan = Number(text.trim());
       if (!Number.isInteger(vlan) || vlan < 1 || vlan > 4094) return 'VLAN must be 1–4094';
-      if (d.vlanOf(port) === vlan) return null;
+      if (before === vlan) return null;
       prepareEdit();
-      const before = d.vlanOf(port);
       applyAccessVlan(d, port, vlan);
       get().refresh();
       commitEdit({ type: 'set-port-vlan', label: 'Set access VLAN', deviceId, port, before, after: vlan });

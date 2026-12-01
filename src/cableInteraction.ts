@@ -21,8 +21,9 @@ export function firstReconnectInterface(net: Network, draft: { id: string; end: 
   // The preview keeps the original Link attached. Dropping it back on its own
   // device restores that exact port, even if other interfaces are free.
   if (original?.device.id === deviceId && net.reconnectError(draft.id, draft.end, deviceId, original.name) === null) return original;
-  return net.devices.get(deviceId)?.interfaces.find(iface => iface.medium === 'ethernet' && !iface.link
-    && net.reconnectError(draft.id, draft.end, deviceId, iface.name) === null) ?? null;
+  const peer = original?.link?.other(original).device;
+  const free = net.devices.get(deviceId)?.freeInterface(peer);
+  return free && net.reconnectError(draft.id, draft.end, deviceId, free.name) === null ? free : null;
 }
 
 export function reconnectTargetError(net: Network, draft: { id: string; end: 'a' | 'b' }, deviceId: string): string {

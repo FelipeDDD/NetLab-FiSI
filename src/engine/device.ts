@@ -87,7 +87,7 @@ export abstract class Device {
     return this.interfaces.find((i) => i.name === name) ?? null;
   }
 
-  freeInterface(): NetInterface | null {
+  freeInterface(_peer?: Device): NetInterface | null {
     return this.interfaces.find((i) => i.medium === 'ethernet' && !i.link) ?? null;
   }
 
