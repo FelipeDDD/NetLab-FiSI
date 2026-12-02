@@ -21,6 +21,10 @@ Para depois, revisar manualmente o diagnóstico com ICMP sem rota, NAT/PAT e ter
 
 ## Validação
 
+**VLAN Trunk · fase 2B consolidada.** Os detalhes Ethernet do Packet Inspector mostram o VID do quadro capturado ou indicam que ele passou sem tag. O [roteiro Chromium](../scripts/vlan-packet-inspector-review.mjs) cobre os três saltos, filtros, idiomas, captura pausada e recepção bloqueada. Execute `scripts/test-project-repository.mjs` com `NETLAB_PACKET_VLAN_REVIEW=1`.
+
+**Revisão manual de 04/12/2026.** Conferir VLANs 10 e 20 entre dois switches, a indicação de tag nos enlaces Access → Trunk → Access e o percurso da animação quando o switch de destino bloqueia a VLAN. A fase 2C, prevista para exibir o VID nas animações, segue pendente.
+
 A tradução do NAT/PAT passou em 138 testes direcionados e 109 verificações em Chromium. O fluxo incluiu troca de idioma, Save/Load, F5, tentativa legada e PAT com duas conexões reais. TypeScript e build passaram.
 
 A regressão Chromium do capítulo 6 verifica os controles compartilhados de movimentação, restauração, recolhimento, expansão e reinício ao alternar DE, EN e PT-BR durante a mesma tentativa. [Roteiro de revisão](../scripts/lpm-tutorial-review.mjs)

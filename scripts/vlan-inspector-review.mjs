@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 
 // Use the disposable Chromium and IndexedDB harness from test-project-repository.mjs.
 // Device placement/cabling use canvas actions. All IPv4 and VLAN edits use Inspector forms.
-export async function reviewSwitchVlans(page, url, report) {
+export async function reviewSwitchVlans(page, url, report, packetReviewRoot) {
   const db = 'netlab-idb-test-' + crypto.randomUUID();
   const run = code => page.evaluate(code);
   const wait = async expression => {
@@ -132,6 +132,10 @@ export async function reviewSwitchVlans(page, url, report) {
     await wait(`performance.timeOrigin !== ${realm} && document.readyState === 'complete'`);
     await boot();
     assert.deepEqual(await run('return store.getState().captureWorkspaceDocument().topology'),original);
+    if (packetReviewRoot) {
+      const { reviewPacketVlans } = await import('./vlan-packet-inspector-review.mjs');
+      await reviewPacketVlans({ page, run, wait, ping, left, right, hosts, report, root: packetReviewRoot });
+    }
     assert.equal(await run(`return store.getState().importJson(${JSON.stringify(JSON.stringify(original))}, () => true)`),null);
     assert.deepEqual(await run('return store.getState().captureWorkspaceDocument().topology'), original);
     assert(await ping(0,2)); assert(await ping(1,3));

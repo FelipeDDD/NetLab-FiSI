@@ -534,9 +534,10 @@ try {
     await runBasicEditorReview({ page: pageOne, url: new URL('/__application_boot_test__', url).href, root, report });
     await prepare(pageOne);
   }
-  if (process.env.NETLAB_VLAN_INSPECTOR_REVIEW === '1') {
+  if (process.env.NETLAB_VLAN_INSPECTOR_REVIEW === '1' || process.env.NETLAB_PACKET_VLAN_REVIEW === '1') {
     const { reviewSwitchVlans } = await import('./vlan-inspector-review.mjs');
-    await reviewSwitchVlans(pageOne, new URL('/__application_boot_test__', url).href, report);
+    await reviewSwitchVlans(pageOne, new URL('/__application_boot_test__', url).href, report,
+      process.env.NETLAB_PACKET_VLAN_REVIEW === '1' ? root : undefined);
     await prepare(pageOne);
   }
   if (process.env.NETLAB_IPV4_I18N_REVIEW === '1') {

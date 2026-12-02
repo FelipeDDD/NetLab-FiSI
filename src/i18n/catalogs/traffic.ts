@@ -1,4 +1,6 @@
 const en = {
+  vlanTagged: '802.1Q · VID {vid}',
+  vlanUntagged: 'Untagged',
   activeFilters: '{count} active',
   resizeSplit: 'Resize packet list and details',
   pathSelected: 'Selected',
@@ -45,6 +47,8 @@ const en = {
 };
 type Messages = Record<keyof typeof en, string>;
 const de: Messages = {
+  vlanTagged: '802.1Q · VID {vid}',
+  vlanUntagged: 'Ohne Tag',
   activeFilters: '{count} aktiv',
   resizeSplit: 'Paketliste und Details skalieren',
   pathSelected: 'Ausgewählt',
@@ -90,6 +94,8 @@ const de: Messages = {
   unavailable: 'Ausgangsverbindung inaktiv · {count}',
 };
 const pt: Messages = {
+  vlanTagged: '802.1Q · VID {vid}',
+  vlanUntagged: 'Sem tag',
   activeFilters: '{count} ativos',
   resizeSplit: 'Redimensionar lista e detalhes dos pacotes',
   pathSelected: 'Selecionado',

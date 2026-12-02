@@ -59,6 +59,11 @@ export const PacketDetails = memo(function PacketDetails({ packet, onClose, inve
           <dt>{key}</dt><dd>{typeof value === 'object' || (typeof value === 'string' && (value.includes('\n') || key === 'Body'))
             ? <pre>{typeof value === 'object' ? JSON.stringify(value, null, 2) : value}</pre> : String(value)}</dd>
         </div>)}
+        {layer.name === 'Ethernet' && <div>
+          <dt>VLAN</dt><dd>{packet.frame.vlanTag
+            ? t('traffic.vlanTagged', { vid: packet.frame.vlanTag.vid })
+            : t('traffic.vlanUntagged')}</dd>
+        </div>}
       </dl>
     </section>)}
   </section>;
